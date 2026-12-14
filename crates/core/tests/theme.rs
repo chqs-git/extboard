@@ -1,6 +1,8 @@
 use extboard_core::{
-    BACKGROUND, Canvas, DEFAULT_FONT, Fonts, MAX_COLORS, MIN_COLORS, PRESETS, PRIMARY_TEXT, Theme,
+    BACKGROUND, Canvas, DEFAULT_FONT, Fonts, MAX_COLORS, MIN_COLORS, PRESETS, PRIMARY_TEXT, Style,
+    Theme, default_styles,
 };
+use serde_json::json;
 
 fn canvas(json: &str) -> Canvas {
     serde_json::from_str(json).expect("fixture")
@@ -259,4 +261,52 @@ fn clearing_the_fonts_takes_the_keys_back_out() {
     canvas.set_fonts(&fonts);
     assert!(canvas.extra["theme"].get("fonts").is_none());
     assert!(canvas.extra["theme"].get("text").is_none());
+}
+
+#[test]
+fn styles_default_until_written_and_survive_a_theme_change() {
+    let mut canvas = Canvas::default();
+    assert_eq!(canvas.styles(), default_styles(&canvas.theme().colors));
+    let names: Vec<String> = canvas
+        .styles()
+        .into_iter()
+        .map(|style| style.name)
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "default",
+            "solid",
+            "muted",
+            "transparent",
+            "accent",
+            "accent 2",
+            "accent 3",
+            "accent 4"
+        ]
+    );
+    // Tokyo night's red, a fifth of the way over its background, whatever the palette.
+    let accent = &canvas.styles()[4].look;
+    assert_eq!(
+        (
+            &accent["color"],
+            &accent["colorTint"],
+            &accent["outlineColor"]
+        ),
+        (&json!("3"), &json!(20), &json!("3"))
+    );
+
+    let mine = vec![Style {
+        name: "ghost".into(),
+        look: serde_json::from_str(r#"{"colorOpacity":0}"#).unwrap(),
+    }];
+    canvas.set_styles(&mine);
+    canvas.set_theme(&Theme::preset("dracula-dark"));
+    assert_eq!(canvas.styles(), mine);
+
+    canvas.set_styles(&[mine[0].clone(), mine[0].clone()]);
+    assert_eq!(canvas.styles(), mine);
+
+    canvas.set_styles(&[]);
+    assert!(canvas.styles().is_empty());
 }
