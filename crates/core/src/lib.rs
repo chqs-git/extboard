@@ -25,7 +25,7 @@ pub use style::{
 };
 pub use theme::{
     ACCENT, ACCENT_B, BACKGROUND, DEFAULT_FONT, FONT_ROLES, Fonts, MAX_COLORS, MIN_COLORS, PRESETS,
-    PRIMARY, PRIMARY_TEXT, ROLES, SECONDARY, SECONDARY_TEXT, TEXT, Theme,
+    PRIMARY, PRIMARY_TEXT, ROLES, SECONDARY, SECONDARY_TEXT, Style, TEXT, Theme, default_styles,
 };
 pub use validate::validate;
 pub use vars::{Vars, interpolate, plain_file};

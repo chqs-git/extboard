@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Map, Value, json};
 
 use crate::{Canvas, object_mut};
 
@@ -23,6 +23,60 @@ pub struct Theme {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub colors: Vec<String>,
 }
+
+// A node's look by name: the same style keys a node carries, kept in the theme
+// so a board restyles from one place. A node's own keys still win over it.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Style {
+    pub name: String,
+    #[serde(flatten)]
+    pub look: Map<String, Value>,
+}
+
+impl Style {
+    fn new(name: &str, look: Value) -> Self {
+        let look = match look {
+            Value::Object(look) => look,
+            _ => Map::new(),
+        };
+        Self {
+            name: name.to_owned(),
+            look,
+        }
+    }
+}
+
+// What a theme that never named its styles offers, built from its palette so it
+// follows any palette: one accent style per accent slot, outlined in the accent
+// over a tint of it that is mostly background.
+pub fn default_styles(colors: &[String]) -> Vec<Style> {
+    let mut styles = vec![
+        Style::new("default", json!({})),
+        Style::new(
+            "solid",
+            json!({ "color": "1", "outlineColor": "1", "textColor": "0" }),
+        ),
+        Style::new("muted", json!({ "color": "2", "outlineColor": "2" })),
+        Style::new(
+            "transparent",
+            json!({ "colorOpacity": 0, "outlineColorOpacity": 0 }),
+        ),
+    ];
+    let accents = std::iter::once(ACCENT).chain(ACCENT_B..colors.len());
+    for (nth, slot) in accents.filter(|slot| *slot < colors.len()).enumerate() {
+        let name = if nth == 0 {
+            "accent".to_owned()
+        } else {
+            format!("accent {}", nth + 1)
+        };
+        let look = json!({ "color": slot.to_string(), "colorTint": TINT, "outlineColor": slot.to_string() });
+        styles.push(Style::new(&name, look));
+    }
+    styles
+}
+
+// Percent of the accent over the background: a fill that is mostly background.
+const TINT: u8 = 20;
 
 // Three texts, and every text on the board is the primary one until nodes can
 // name one of their own.
@@ -203,6 +257,27 @@ impl Canvas {
                     .collect(),
             ),
         };
+    }
+
+    pub fn styles(&self) -> Vec<Style> {
+        self.extra
+            .get("theme")
+            .and_then(|theme| theme.get("styles"))
+            .cloned()
+            .and_then(|styles| serde_json::from_value::<Vec<Style>>(styles).ok())
+            .map(|mut styles| {
+                // A name picks one style, so the first of a name is the one it picks.
+                let mut seen = std::collections::HashSet::new();
+                styles.retain(|style| seen.insert(style.name.clone()));
+                styles
+            })
+            .unwrap_or_else(|| default_styles(&self.theme().colors))
+    }
+
+    // Written even when empty: an empty list is a choice, a missing one the defaults.
+    pub fn set_styles(&mut self, styles: &[Style]) {
+        let styles = serde_json::to_value(styles).expect("a style is plain JSON");
+        object_mut(&mut self.extra, "theme").insert("styles".to_owned(), styles);
     }
 
     pub fn fonts(&self) -> Fonts {
